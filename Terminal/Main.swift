@@ -1,213 +1,209 @@
 import Foundation
 import Darwin
 
-private var quit = false
-private let esc = "\u{1b}["
-private let cyan = esc+"1;96m", pink = esc+"1;95m", gold = esc+"1;93m"
-private let dim = esc+"90m", reset = esc+"0m"
-private func now() -> Double { ProcessInfo.processInfo.systemUptime }
-private func writeScreen(_ lines:[String]) {
-    let text = esc+"H"+lines.map { "  "+$0+reset+esc+"K" }.joined(separator:"\r\n")+esc+"J"
-    FileHandle.standardOutput.write(Data(text.utf8))
+/// The three games, in Flow order.
+private struct Game {
+    let id: String, number: String, name: String, short: String, color: String
+    let how: [String]
+    let touchHow: String, keyHow: String
+}
+private let games = [
+    Game(id: "orbit", number: "01", name: "O R B I T", short: "Orbit", color: cyan,
+         how: ["A light circles the dial. Tap as it crosses the gold arc.",
+               "Hit the center for more. Each hit speeds the light up."],
+         touchHow: "Tap Touch ID lightly and lift fully each time.", keyHow: "Press Space to tap."),
+    Game(id: "dodge", number: "02", name: "N E O N   D O D G E", short: "Neon Dodge", color: pink,
+         how: ["Pink blocks fall down three lanes. Stay out of their way.",
+               "Survive 19 gates with three shields."],
+         touchHow: "Wait for READY, swipe edge to edge, lift.", keyHow: "Use ← / → or A / D."),
+    Game(id: "span", number: "03", name: "S P A N", short: "Span", color: gold,
+         how: ["Hold to grow a bridge. Lift to drop it across the gap.",
+               "Land on the far platform. Gold is perfect."],
+         touchHow: "Hold Touch ID to grow, lift to drop.", keyHow: "Space to start growing, Space to drop."),
+]
+
+private enum Intro { case start, skip, quit }
+
+/// A short title card before each game. Starts by itself, or on Space.
+private func intro(_ g: Game, touch: Bool, flow: Int?) -> Intro {
+    let end = now() + 4
+    while !quit {
+        let left = Int(ceil(end - now()))
+        if left <= 0 { return .start }
+        let header = flow.map { "F L O W   ·   \($0 + 1) / 3" } ?? "N O   T R A C K P A D"
+        writeScreen(["", dim+header, "", g.color+"\(g.number)   \(g.name)", ""] + g.how + ["",
+                     cyan+(touch ? g.touchHow : g.keyHow),
+                     touch ? "Keep your finger off Touch ID until the round starts." : dim+"Keyboard round. Touch ID stays off.",
+                     "", gold+"Starting in \(left)",
+                     dim+"Space   Start now     N   Skip     Q   Quit"])
+        let keys = readKeys(0).lowercased()
+        if keys.contains("q") { quit = true }
+        if keys.contains("n") { return .skip }
+        if keys.contains(" ") { return .start }
+        usleep(30000)
+    }
+    return .quit
 }
 
-private func fits() -> Bool {
-    var size = winsize()
-    return ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_col >= 54 && size.ws_row >= 23
-}
-
-private func readKeys(_ fd:Int32) -> String {
-    var p = pollfd(fd:fd,events:Int16(POLLIN),revents:0)
-    if fd != STDIN_FILENO && poll(&p,1,0) <= 0 { return "" }
-    var bytes = [UInt8](repeating:0,count:256)
-    let count = read(fd,&bytes,bytes.count)
-    if count <= 0 {
-        if count < 0 && fd == STDIN_FILENO && errno != EINTR { quit = true }
-        return ""
+private func run(_ index: Int, helper: URL?, best: Int, footer: String) -> (Ending, Int, String) {
+    func go<S: Scene>(_ scene: S) -> (Ending, Int, String) {
+        var scene = scene
+        let ending = play(&scene, helper: helper, best: best, footer: footer)
+        return (ending, scene.score, scene.summary)
     }
-    return String(decoding:bytes.prefix(count),as:UTF8.self)
-}
-
-private final class Sensor {
-    let process = Process()
-    let input = Pipe(), output = Pipe()
-    var buffer = ""
-    var started = false
-    var feedback = "Lift and wait"
-    var ready = false
-
-    init(_ url: URL) throws {
-        process.executableURL = url
-        process.arguments = ["--swipes"]
-        process.standardInput = input
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        try input.fileHandleForWriting.write(contentsOf:Data("start\n".utf8))
-    }
-    func update(_ road: inout Road) {
-        buffer += readKeys(output.fileHandleForReading.fileDescriptor)
-        while let end = buffer.firstIndex(of:"\n") {
-            let event = String(buffer[..<end])
-            buffer.removeSubrange(...end)
-            switch event {
-            case "ready":
-                ready = true
-                started = true
-                feedback = "READY   Swipe across Touch ID"
-            case "left","right":
-                if ready { road.move(event == "left" ? -1 : 1) }
-                ready = false
-                feedback = "Lift and wait for READY"
-            case "retry":
-                feedback = ready ? "Try edge to edge, then lift" : "Lift and wait for READY"
-            default: break
-            }
-        }
-    }
-    func close() -> Int32 {
-        try? input.fileHandleForWriting.close()
-        process.waitUntilExit()
-        return process.terminationStatus
+    switch index {
+    case 0: return go(OrbitScene())
+    case 1: return go(DodgeScene())
+    default: return go(SpanScene())
     }
 }
 
-private func draw(_ road:Road, _ t:Double, _ controls:String, _ best:Int) {
-    let barrier = dim+"│"+reset
-    var lines = [cyan+"N O   T R A C K P A D"+reset+"       "+pink+"NEON DODGE",
-                 "Score \(road.score)     Best \(best)     "+gold+String(repeating:"◆ ", count:road.lives),
-                 dim+"╭─────────────┬─────────────┬─────────────╮"]
-    var blocks = [Int:Int]()
-    for g in road.gates {
-        let remaining = g.arrival - t
-        if remaining > g.approach { break }
-        blocks[g.lane] = Int((1-remaining/g.approach)*13)
-    }
-    let impact = t-road.flash < 0.35 && road.crashed
-    for y in 0...13 {
-        var line = barrier
-        for x in 0..<3 {
-            if y == 13 && x == road.lane {
-                line += (impact ? pink+"    * × *    " : cyan+"     /▲\\     ")+reset
-            } else if blocks[x] == y {
-                line += pink+"   ▟█████▙   "+reset
-            } else if y == 13 {
-                line += dim+"  ─────────  "+reset
-            } else {
-                line += (y+Int(t*7)+x)%4 == 0 ? dim+"      ·      "+reset : "             "
-            }
-            line += barrier
-        }
-        lines.append(line)
-    }
-    lines += [dim+"╰─────────────┴─────────────┴─────────────╯",
-              (impact ? pink : gold)+road.feedback, cyan+controls, dim+"Q   Quit     ·     \(19-road.gates.count)/19 gates"]
-    writeScreen(lines)
+/// `notrackpad --check`: report this Mac's profile without touching the sensor.
+private func report(_ helper: URL?) -> Int32 {
+    print("model  \(sysctlString("hw.model"))\nbuild  \(sysctlString("kern.osversion"))")
+    guard let helper else { print("touch  helper missing; keyboard play only"); return 1 }
+    let task = Process()
+    task.executableURL = helper
+    task.arguments = ["--check"]
+    task.standardInput = FileHandle.nullDevice
+    task.standardOutput = FileHandle.nullDevice
+    guard (try? task.run()) != nil else { print("touch  helper failed to start"); return 1 }
+    task.waitUntilExit()
+    print(task.terminationStatus == 0 ? "touch  compatible (experimental)" : "touch  unsupported; keyboard play only")
+    return task.terminationStatus
 }
 
-@main struct NeonDodge {
+private struct Played { let index: Int, score: Int, note: String, finished: Bool }
+
+@main struct NoTrackpadTerminal {
     static func main() {
-        guard isatty(0)==1, isatty(1)==1, fits() else {
-            print("Open a Terminal window at least 54 columns × 23 rows.")
+        let helperURL = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+            .deletingLastPathComponent().appendingPathComponent("contact")
+        let helper = FileManager.default.isExecutableFile(atPath: helperURL.path) ? helperURL : nil
+        if CommandLine.arguments.dropFirst().first == "--check" { exit(report(helper)) }
+        guard isatty(0) == 1, isatty(1) == 1, fits() else {
+            print("Open a Terminal window at least 58 columns × 23 rows.")
             exit(1)
         }
-        let helper = URL(fileURLWithPath:CommandLine.arguments[0]).resolvingSymlinksInPath()
-            .deletingLastPathComponent().appendingPathComponent("contact")
-        let available = FileManager.default.isExecutableFile(atPath:helper.path)
+        let check = Check(helper)
         var original = termios()
-        guard tcgetattr(0,&original)==0 else { exit(1) }
+        guard tcgetattr(0, &original) == 0 else { exit(1) }
         var mode = original
         withUnsafeMutableBytes(of: &mode.c_cc) {
             $0[Int(VMIN)] = 0
             $0[Int(VTIME)] = 0
         }
-        mode.c_lflag &= ~tcflag_t(ICANON|ECHO)
-        for sig in [SIGINT,SIGHUP,SIGTERM,SIGTSTP] { signal(sig) { _ in quit = true } }
-        signal(SIGPIPE,SIG_IGN)
-        guard tcsetattr(0,TCSANOW,&mode)==0 else { exit(1) }
-        print(esc+"?1049h"+esc+"?25l",terminator:"")
+        mode.c_lflag &= ~tcflag_t(ICANON | ECHO)
+        for sig in [SIGINT, SIGHUP, SIGTERM, SIGTSTP] { signal(sig) { _ in quit = true } }
+        signal(SIGPIPE, SIG_IGN)
+        guard tcsetattr(0, TCSANOW, &mode) == 0 else { exit(1) }
+        print(esc+"?1049h"+esc+"?25l", terminator: "")
         fflush(stdout)
         var warning = false
         defer {
-            tcsetattr(0,TCSAFLUSH,&original)
-            print(reset+esc+"?25h"+esc+"?1049l",terminator:"")
-            if warning { print("Touch ID cleanup unconfirmed. Restart before retrying.") }
+            tcsetattr(0, TCSAFLUSH, &original)
+            print(reset+esc+"?25h"+esc+"?1049l", terminator: "")
+            if warning { print("Touch ID cleanup unconfirmed. Restart your Mac before using Touch ID again.") }
         }
-        let defaults = UserDefaults(suiteName:"com.github.thamothara7.neondodge")!
-        var best = defaults.integer(forKey:"highScore")
-        var result = "Dodge 19 gates with three shields."
+        let defaults = UserDefaults(suiteName: "com.github.thamothara7.notrackpad.terminal")!
+        var unsupported = false
+        var wantTouch = true
+        var result = "Three games. One key. Play one, or all three in a Flow."
+
+        /// Plays games in order. Returns false when the whole program should stop.
+        func session(_ order: [Int], flow: Bool) -> Bool {
+            var played: [Played] = []
+            for (step, index) in order.enumerated() {
+                let g = games[index]
+                let touch = wantTouch && !unsupported && check.compatible == true
+                switch intro(g, touch: touch, flow: flow ? step : nil) {
+                case .quit: return false
+                case .skip: played.append(Played(index: index, score: 0, note: "skipped", finished: false)); continue
+                case .start: break
+                }
+                let best = defaults.integer(forKey: g.id)
+                let footer = flow ? "Flow \(step + 1)/3    N   Next game    Q   Quit" : "N   End round    Q   Quit"
+                let (ending, score, summary) = run(index, helper: touch ? helper : nil, best: best, footer: footer)
+                switch ending {
+                case .cleanupUnconfirmed: warning = true; return false
+                case .cancelled:
+                    if quit { return false }
+                    result = "Enlarge to 58 × 23 and choose again."
+                    return true
+                case .unsupported:
+                    unsupported = true
+                    result = "Touch ID is unsupported on this Mac or build. Keyboard from here."
+                    played.append(Played(index: index, score: 0, note: "Touch ID unsupported", finished: false))
+                case .early:
+                    result = "Touch ID session ended early."
+                    played.append(Played(index: index, score: score, note: "ended early", finished: false))
+                case .skipped:
+                    played.append(Played(index: index, score: score, note: "skipped", finished: false))
+                case .finished:
+                    if score > best { defaults.set(score, forKey: g.id) }
+                    played.append(Played(index: index, score: score, note: summary, finished: true))
+                }
+            }
+            if !flow {
+                if let p = played.first, p.finished { result = "\(games[p.index].short)   \(p.score) pts   \(p.note)" }
+                return true
+            }
+            let total = played.reduce(0) { $0 + $1.score }
+            let complete = played.count == 3 && played.allSatisfy(\.finished)
+            let best = defaults.integer(forKey: "flow")
+            if complete && total > best { defaults.set(total, forKey: "flow") }
+            var lines = ["", dim+"F L O W   C O M P L E T E", ""]
+            for p in played {
+                let g = games[p.index]
+                let name = g.short.padding(toLength: 12, withPad: " ", startingAt: 0)
+                lines.append(g.color+g.number+"  "+name+reset+String(format: "%6d", p.score)+dim+"   "+p.note)
+            }
+            let record = complete && total > best ? cyan+"   New best Flow!" : dim+"   Best Flow \(max(best, complete ? total : 0))"
+            lines += ["", gold+"Total  \(total)"+reset+record,
+                      complete ? "" : dim+"A Flow sets a best only when all three games finish.",
+                      "", cyan+"Press any key"]
+            writeScreen(lines)
+            while !quit && readKeys(0).isEmpty { usleep(30000) }
+            result = "Last Flow   \(total) pts"
+            return !quit
+        }
+
         while !quit {
-            writeScreen(["",cyan+"N O   T R A C K P A D     /     02","",
-                         pink+"      ▟█████▙              ▟█████▙",
-                         cyan+"                  /▲\\","",gold+"          N E O N   D O D G E","",
-                         result,"Best  \(best)","",
-                         available ? cyan+"T   Touch ID   ·   Experimental" : dim+"Touch ID helper absent",
-                         "K   Keyboard   ·   A / D or arrows", "Q   Quit","",
-                         "Swipe left or right in under half a second.",
-                         "Lift fully. Wait for READY. Never press.",
-                         dim+"Built-in sensor only. Exit requests detection",
-                         dim+"and reporting off. Prior state unknown."])
-            var choice = ""
-            while !quit && choice.isEmpty {
+            var choice: [Int]?
+            var flow = false
+            while !quit && choice == nil {
+                let compatible = unsupported ? false : check.compatible
+                let touch = wantTouch && compatible == true
+                let controls = compatible == nil ? dim+"T   Controls      checking this Mac…"
+                    : compatible == false ? dim+"T   Controls      Keyboard (Touch ID unavailable)"
+                    : cyan+"T   Controls      "+(touch ? "Touch ID (experimental)" : "Keyboard")
+                writeScreen(["", cyan+"N O   T R A C K P A D"+reset+dim+"     three games · one key", "",
+                             cyan+"    ·  ◉  ·"+reset+"         "+pink+"▟█████▙"+reset+"            "+gold+"┃",
+                             cyan+"  ·   "+gold+"█"+cyan+"   ·"+reset+"          "+cyan+"/▲\\"+reset+"              "+cyan+"●"+gold+"┃",
+                             cyan+"    ·  ·  ·"+reset+"                        "+cyan+"█████     "+pink+"██"+gold+"▀"+pink+"██",
+                             "", result, "",
+                             gold+"F   Flow          Orbit → Neon Dodge → Span",
+                             "1   Orbit         tap as the light crosses gold",
+                             "2   Neon Dodge    swipe to change lanes",
+                             "3   Span          hold to grow, lift to drop",
+                             controls, "Q   Quit", "",
+                             dim+"Best  Flow \(defaults.integer(forKey: "flow"))  ·  Orbit \(defaults.integer(forKey: "orbit"))  ·  Dodge \(defaults.integer(forKey: "dodge"))  ·  Span \(defaults.integer(forKey: "span"))",
+                             "",
+                             "Rest your finger lightly. Never press the power button.",
+                             dim+"Built-in sensor only. Exit requests detection and",
+                             dim+"reporting off. The earlier state is unknown."])
                 let keys = readKeys(0).lowercased()
                 if keys.contains("q") { return }
-                if keys.contains("k") { choice="k" }
-                else if available && keys.contains("t") { choice="t" }
+                if keys.contains("t") && compatible == true { wantTouch.toggle() }
+                if keys.contains("f") { choice = [0, 1, 2]; flow = true }
+                else if keys.contains("1") { choice = [0] }
+                else if keys.contains("2") { choice = [1] }
+                else if keys.contains("3") { choice = [2] }
                 usleep(20000)
             }
-            if quit { break }
-            if !fits() { result="Enlarge to 54 × 23 and choose again."; continue }
-            var road = Road()
-            var sensor: Sensor?
-            if choice=="t" {
-                writeScreen(["",cyan+"Checking Touch ID…", "Keep your finger off the sensor.","Q   Quit"])
-                do { sensor = try Sensor(helper) }
-                catch { result="Cannot start helper. Try K."; continue }
-            }
-            let setup = now()
-            var start: Double?
-            var keyBuffer = ""
-            while !quit && !road.over && fits() {
-                let keys = readKeys(0)
-                if keys.lowercased().contains("q") { quit=true; break }
-                if sensor?.process.isRunning == false { break }
-                if start == nil {
-                    sensor?.update(&road)
-                    if sensor == nil || sensor?.started == true { start=now() }
-                    if now()-setup > 12 { break }
-                    usleep(15000)
-                    continue
-                }
-                let t = now()-start!
-                road.advance(t)
-                if let sensor { sensor.update(&road) }
-                else {
-                    for byte in keys.utf8 {
-                        if byte==27 { keyBuffer=esc.prefix(1).description; continue }
-                        if byte==91 && keyBuffer=="\u{1b}" { keyBuffer=esc; continue }
-                        if keyBuffer==esc {
-                            if byte==68 { road.move(-1) }
-                            if byte==67 { road.move(1) }
-                        } else if byte==97 || byte==65 { road.move(-1) }
-                        else if byte==100 || byte==68 { road.move(1) }
-                        keyBuffer=""
-                    }
-                }
-                draw(road,t,sensor?.feedback ?? "← / →   Change lanes",best)
-                usleep(33000)
-            }
-            if let sensor {
-                writeScreen(["Closing Touch ID session…"])
-                let code = sensor.close()
-                if code == 3 { result="Unsupported Mac or build. Try K."; continue }
-                if code != 0 && code != 4 { warning=true; return }
-                if code == 4 || !road.over { result="Session ended early. Try K."; continue }
-            }
-            if road.over {
-                best = max(best,road.score)
-                defaults.set(best,forKey:"highScore")
-                result = (road.lives>0 ? "Finish!" : "Game over") + "   \(road.score) pts   \(road.cleared) cleared"
-            } else { result = "Round cancelled." }
+            guard let order = choice, !quit else { break }
+            if !fits() { result = "Enlarge to 58 × 23 and choose again."; continue }
+            if !session(order, flow: flow) { break }
         }
     }
 }

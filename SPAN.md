@@ -28,13 +28,13 @@ Forty-five seconds. Three lives. A terminal window. No fingerprint data is read.
 [ one at a time ]          close other Touch ID games and prompts first
 ```
 
-**Q** or **Ctrl-C** ends the round and closes the Touch ID session cleanly.
+**N** ends the round. **Q** or **Ctrl-C** quits. Both close the Touch ID session cleanly.
 
 ## 02 / run it
 
 `[ from source ]`
 
-You need the Command Line Tools (`xcode-select --install`) on an Apple silicon Mac. Span is Swift source. The optional Touch ID contact helper ships only as a compiled binary inside the [v0.2.1 release](https://github.com/thamothara7/notrackpad/releases/tag/v0.2.1). Download it, verify it and build Span with it.
+You need the Command Line Tools (`xcode-select --install`) on an Apple silicon Mac. Span is Swift source. The optional Touch ID contact helper ships only as a compiled binary inside the [v0.2.1 release](https://github.com/thamothara7/notrackpad/releases/tag/v0.2.1). Download it, verify it and build with it.
 
 ```sh
 git clone https://github.com/thamothara7/notrackpad
@@ -42,20 +42,21 @@ cd notrackpad
 curl -fsSLo .build-helper.zip https://github.com/thamothara7/notrackpad/releases/download/v0.2.1/NeonDodge-arm64.zip
 echo '7454827671413a7a636c5856ffa52441e4f3e011345ac6c1c915a5f5160dcacd  .build-helper.zip' | shasum -a 256 -c -
 ditto -xk .build-helper.zip .build-helper && rm .build-helper.zip
-CONTACT_HELPER=.build-helper/NeonDodge/contact ./build-span.sh
-.build/Span/span
+CONTACT_HELPER=.build-helper/NeonDodge/contact ./build-terminal.sh
+.build/NoTrackpad-Terminal/notrackpad
 ```
 
-Without `CONTACT_HELPER`, `./build-span.sh` builds a keyboard-only game. The build is ad hoc signed and lacks Apple notarization, so macOS may block it.
+Span is game 3 in the NoTrackpad Terminal program. Press **3** to play it alone or **F** to play it at the end of a Flow. Without `CONTACT_HELPER`, the build plays by keyboard only. The build is ad hoc signed and lacks Apple notarization, so macOS may block it.
 
 ## 03 / play with it
 
 ```text
-.build/Span/span            the game
-.build/Span/span --check    model, macOS build and Touch ID support. No sensor activation
+notrackpad                  the menu. 3 starts Span, F starts a Flow
+notrackpad --check          model, macOS build and Touch ID support. No sensor activation
 
-T                           Touch ID round (experimental)
-K                           keyboard round: Space to start growing, Space to drop
+T                           on the menu, switch between Touch ID and keyboard
+Space                       keyboard round: Space to start growing, Space to drop
+N                           end the round (in a Flow, go to the next game)
 Q                           quit and restore the terminal
 ```
 
@@ -71,7 +72,7 @@ An **Apple silicon MacBook** with macOS 13 or later for keyboard play. Touch ID 
 [ drivers ]   the reviewed biometric driver set for that build
 ```
 
-`span --check` tests all three without turning on the sensor. Other MacBooks that pass are **experimental**. Physical testing has been limited to one MacBook Pro. Magic Keyboards with Touch ID, iMacs, Mac minis and Intel Macs are unsupported. Each macOS update changes the drivers, and the helper refuses to start until that build is reviewed. Keyboard play still works.
+`notrackpad --check` tests all three without turning on the sensor. Other MacBooks that pass are **experimental**. Physical testing has been limited to one MacBook Pro. Magic Keyboards with Touch ID, iMacs, Mac minis and Intel Macs are unsupported. Each macOS update changes the drivers, and the helper refuses to start until that build is reviewed. Keyboard play still works.
 
 ## 05 / how it works
 
@@ -80,7 +81,7 @@ finger lands    sensor interrupt  →  helper prints "tap"  →  bridge grows
 finger lifts    sensor interrupt  →  helper prints "up"   →  bridge drops
 ```
 
-Choosing T starts a bounded helper session using undocumented macOS interfaces. Both edges arrive by hardware interrupt within milliseconds, so hold time is precise. Span ignores everything else the sensor reports. Swipe direction and contact position are still unproven.
+A Touch ID round starts a bounded helper session using undocumented macOS interfaces. Both edges arrive by hardware interrupt within milliseconds, so hold time is precise. Span ignores everything else the sensor reports. Swipe direction and contact position are still unproven.
 
 ## 06 / honest limits
 
@@ -93,10 +94,10 @@ Choosing T starts a bounded helper session using undocumented macOS interfaces. 
 ## tests
 
 ```sh
-swiftc -parse-as-library Span/Bridge.swift Tests/BridgeTests.swift -o .build/span-test && .build/span-test
-./build-span.sh && python3 Tests/span.py
+swiftc -parse-as-library Terminal/Bridge.swift Tests/BridgeTests.swift -o .build/span-test && .build/span-test
+./build-terminal.sh && python3 Tests/terminal.py
 ```
 
-The terminal test runs the built game in a pseudo-terminal with a temporary fake helper. It covers keyboard play, Ctrl-C, a Touch ID hold and lift, an unsupported Mac and a session that ends early. No sensor required.
+The terminal test runs the built program in a pseudo-terminal with a temporary fake helper. For Span, it covers a Touch ID hold and lift, and Span's place at the end of a Flow. No sensor required.
 
 Inspired by [NoSpeaker](https://github.com/os6/nospeaker), which taught a trackpad to talk with its haptic motor. Span gives the Touch ID key a game to play.

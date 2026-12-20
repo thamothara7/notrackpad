@@ -42,21 +42,20 @@ The game is Swift source. The optional contact helper ships as a compiled releas
 
 Keep Terminal active, stay unlocked and avoid other Touch ID use during a round. Quit before switching apps. On exit the helper requests detection and reporting off. Their previous state is unknown. An interrupted session may affect Touch ID. Restart the Mac if cleanup fails.
 
-## Build the keyboard game
+## Build from source
 
-With Swift and Command Line Tools installed on an Apple silicon Mac, run
+The keys above describe the pinned v0.2.1 release. In source, Neon Dodge is now game 2 of the NoTrackpad Terminal program, next to Orbit and Span. It also plays second in a Flow. With Swift and the Command Line Tools installed on an Apple silicon Mac, run
 
 ```sh
-./build-dodge.sh
-.build/NeonDodge/dodge
+./build-terminal.sh
+.build/NoTrackpad-Terminal/notrackpad
 ```
 
-To include the binary helper, set `CONTACT_HELPER` to the verified v0.2.1 release's contact executable at build time.
+Press **2** for Neon Dodge, **F** for a Flow, and **T** to switch between Touch ID and keyboard. To include the binary helper, set `CONTACT_HELPER` to the verified v0.2.1 release's contact executable at build time. The [main README](README.md#03--run-them) shows the full commands.
 
 ```sh
-swiftc Terminal/Road.swift Tests/RoadTests.swift -o .build/road-test
-.build/road-test
-python3 Tests/terminal.py
+swiftc -parse-as-library Terminal/Road.swift Tests/RoadTests.swift -o .build/road-test && .build/road-test
+./build-terminal.sh && python3 Tests/terminal.py
 ```
 
 The integration tests use a temporary fake helper. No sensor required.

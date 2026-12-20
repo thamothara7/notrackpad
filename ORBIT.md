@@ -2,7 +2,11 @@
 
 **One light. One gold arc. Forty seconds.** Tap the Touch ID key on a compatible MacBook when the light crosses the arc. Hit the center for 150 points. Every hit speeds up the light and shrinks the target.
 
-## Play on Apple silicon
+## Play in Terminal
+
+Orbit is also game 1 of the NoTrackpad Terminal program, with a character-drawn dial. It opens every Flow. Build it as the [main README](README.md#03--run-them) shows, then press **1**. Space taps in keyboard play.
+
+## Play the macOS app on Apple silicon
 
 [Download the macOS app](https://github.com/thamothara7/notrackpad/releases/download/v0.1.0/NoTrackpad-arm64.zip) or review [the installer](play.sh) and run it from Terminal.
 
