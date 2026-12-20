@@ -21,10 +21,10 @@
 Use macOS 13+ on Apple silicon. Make your terminal at least 54 columns wide and 23 rows tall. Review [dodge.sh](dodge.sh) before running it.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/thamothara7/notrackpad/v0.2.0/dodge.sh | sh
+curl -fsSL https://raw.githubusercontent.com/thamothara7/notrackpad/v0.2.1/dodge.sh | sh
 ```
 
-The script downloads the pinned [release](https://github.com/thamothara7/notrackpad/releases/tag/v0.2.0), verifies the archive SHA-256 and both code signatures, runs the game and removes the temporary files on exit. No administrator access or Python required. This development preview is ad hoc signed and lacks Apple notarization. macOS may block it.
+The script downloads the pinned [release](https://github.com/thamothara7/notrackpad/releases/tag/v0.2.1), verifies the archive SHA-256 and both code signatures, runs the game and removes the temporary files on exit. No administrator access or Python required. This development preview is ad hoc signed and lacks Apple notarization. macOS may block it.
 
 | Key | What happens |
 |---|---|

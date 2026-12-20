@@ -20,7 +20,7 @@ install_orbit() {
     mkdir -p "$HOME/Applications"
     tmp=$(mktemp -d "$HOME/Applications/.notrackpad.XXXXXXXX")
     trap 'rm -rf "$tmp"' EXIT
-    echo "Downloading NoTrackpad $version…"
+    echo "Downloading NoTrackpad ${version}..."
     curl -qfsSL --proto '=https' --proto-redir '=https' --retry 2 "https://github.com/thamothara7/notrackpad/releases/download/$version/NoTrackpad-arm64.zip" -o "$tmp/game.zip"
     (cd "$tmp" && printf '%s  game.zip\n' "$sha" | /usr/bin/shasum -a 256 -c -)
     /usr/bin/ditto -xk "$tmp/game.zip" "$tmp"

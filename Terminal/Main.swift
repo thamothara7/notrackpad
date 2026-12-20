@@ -18,11 +18,11 @@ private func fits() -> Bool {
 
 private func readKeys(_ fd:Int32) -> String {
     var p = pollfd(fd:fd,events:Int16(POLLIN),revents:0)
-    guard poll(&p,1,0)>0 else { return "" }
+    if fd != STDIN_FILENO && poll(&p,1,0) <= 0 { return "" }
     var bytes = [UInt8](repeating:0,count:256)
     let count = read(fd,&bytes,bytes.count)
     if count <= 0 {
-        if fd == STDIN_FILENO { quit = true }
+        if count < 0 && fd == STDIN_FILENO && errno != EINTR { quit = true }
         return ""
     }
     return String(decoding:bytes.prefix(count),as:UTF8.self)
@@ -117,6 +117,10 @@ private func draw(_ road:Road, _ t:Double, _ controls:String, _ best:Int) {
         var original = termios()
         guard tcgetattr(0,&original)==0 else { exit(1) }
         var mode = original
+        withUnsafeMutableBytes(of: &mode.c_cc) {
+            $0[Int(VMIN)] = 0
+            $0[Int(VTIME)] = 0
+        }
         mode.c_lflag &= ~tcflag_t(ICANON|ECHO)
         for sig in [SIGINT,SIGHUP,SIGTERM,SIGTSTP] { signal(sig) { _ in quit = true } }
         signal(SIGPIPE,SIG_IGN)

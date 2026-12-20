@@ -7,7 +7,7 @@
 [Download the macOS app](https://github.com/thamothara7/notrackpad/releases/download/v0.1.0/NoTrackpad-arm64.zip) or review [the installer](play.sh) and run it from Terminal.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/thamothara7/notrackpad/v0.1.0/play.sh | sh
+curl -fsSL https://raw.githubusercontent.com/thamothara7/notrackpad/v0.2.1/play.sh | sh
 ```
 
 The installer checks the release SHA-256, verifies the local code signature and opens `~/Applications/NoTrackpad.app`. It leaves an existing install alone. To uninstall, quit and move that app to Trash. This preview has an ad hoc signature only. It lacks Apple notarization and macOS may block it.

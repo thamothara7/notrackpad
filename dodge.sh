@@ -10,9 +10,9 @@ run_dodge() {
     [ -t 1 ] || { echo 'Run this inside Terminal.' >&2; exit 1; }
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
-    version=v0.2.0
-    sha=714863c5353673cfa7a719bbeb6129ee7029d780a2d2858a96acd7bb2c474671
-    echo "Loading Neon Dodge $version…"
+    version=v0.2.1
+    sha=7454827671413a7a636c5856ffa52441e4f3e011345ac6c1c915a5f5160dcacd
+    echo "Loading Neon Dodge ${version}..."
     curl -qfsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 90 "https://github.com/thamothara7/notrackpad/releases/download/$version/NeonDodge-arm64.zip" -o "$tmp/game.zip"
     (cd "$tmp" && printf '%s  game.zip\n' "$sha" | /usr/bin/shasum -a 256 -c -)
     /usr/bin/ditto -xk "$tmp/game.zip" "$tmp"
