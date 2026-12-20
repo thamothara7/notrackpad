@@ -63,6 +63,8 @@ The integration tests use a temporary fake helper. No sensor required.
 
 ## Also available
 
+[Span](SPAN.md) is a 45-second one-finger bridge game. Hold Touch ID to grow the bridge, lift to drop it.
+
 [Orbit](ORBIT.md) is the original 40-second timing game in a native macOS window. Its [v0.1.0 release](https://github.com/thamothara7/notrackpad/releases/tag/v0.1.0) remains available.
 
 Inspired by [NoSpeaker](https://github.com/os6/nospeaker) and its one-command Mac demo.
