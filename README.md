@@ -1,40 +1,68 @@
-# NoTrackpad · Orbit
+# NoTrackpad · Neon Dodge
 
-**One light. One gold arc. Forty seconds.** Tap the Touch ID key on a compatible MacBook when the light crosses the arc. Hit the center for 150 points. Every hit speeds up the light and shrinks the target.
+**Play a three-lane arcade game in your Mac's Terminal.** Dodge 19 gates with three shields. A quick swipe across the built-in Touch ID key steers the ship one lane.
 
-## Play on Apple silicon
-
-[Download the macOS app](https://github.com/thamothara7/notrackpad/releases/download/v0.1.0/NoTrackpad-arm64.zip) or review [the installer](play.sh) and run it from Terminal.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/thamothara7/notrackpad/v0.1.0/play.sh | sh
+```text
+   N O   T R A C K P A D       NEON DODGE
+   Score 600     Best 1240     ◆ ◆ ◆
+   ╭─────────────┬─────────────┬─────────────╮
+   │             │             │   ▟█████▙   │
+   │      ·      │             │             │
+   │             │   ▟█████▙   │             │
+   │             │             │      ·      │
+   │     /▲\     │  ─────────  │  ─────────  │
+   ╰─────────────┴─────────────┴─────────────╯
+   Clear  +140    Streak ×3
+   READY   Swipe across Touch ID
 ```
 
-The installer checks the release SHA-256, verifies the local code signature and opens `~/Applications/NoTrackpad.app`. It leaves an existing install alone. To uninstall, quit and move that app to Trash. This preview has an ad hoc signature only. It lacks Apple notarization and macOS may block it.
+## Play
 
-## How to play
-
-1. Choose **Space practice** to play without the sensor, or **Play with Touch ID** to opt into a single experimental round.
-2. Keep your finger off the key until the countdown starts. Tap lightly and lift fully each time. Never push down on the power button.
-3. A hit scores 100 points, or 150 in the center third. Streaks add up to 50 points per hit. A miss resets your streak. Escape or switching apps ends the round early.
-
-## Compatibility and privacy
-
-* **Space practice** runs on Apple silicon Macs with macOS 13 or newer. It never launches the Touch ID helper.
-* **Touch ID** is experimental. The helper requires a MacBook with one compatible built-in sensor and matching loaded drivers for macOS build 26B123, 26B131 or 26C60. Other builds, external keyboards and iMacs are unsupported. Hardware evidence is limited to one MacBook Pro. Check your build with `sw_vers -buildVersion`.
-* The helper uses undocumented macOS interfaces to request contact reporting. It sends tap and lift events to the game. It does not request fingerprint images or templates, identify a finger, or authenticate anyone. There is no network activity during play. The game saves your high score locally.
-* Stay unlocked and avoid simultaneous Touch ID use. Detection and reporting are requested off on exit. Their previous state is unknown. An interrupted session may affect normal Touch ID operation. If cleanup fails, restart your Mac before retrying.
-
-## Build the game
-
-The game and tests are Swift source. The optional Touch ID helper is distributed only as a compiled binary inside the release. A normal build has Space practice only. Use Xcode Command Line Tools with a recent Swift compiler on an Apple silicon Mac.
+Use macOS 13+ on Apple silicon. Make your terminal at least 54 columns wide and 23 rows tall. Review [dodge.sh](dodge.sh) before running it.
 
 ```sh
-./build.sh
-open .build/NoTrackpad.app
-swiftc Sources/Orbit.swift Tests/Scoring.swift -o .build/test && .build/test
+curl -fsSL https://raw.githubusercontent.com/thamothara7/notrackpad/v0.2.0/dodge.sh | sh
 ```
 
-To use the release helper in a local build, set `CONTACT_HELPER` to the path of the verified release's `Contents/Helpers/contact` when running the build script.
+The script downloads the pinned [release](https://github.com/thamothara7/notrackpad/releases/tag/v0.2.0), verifies the archive SHA-256 and both code signatures, runs the game and removes the temporary files on exit. No administrator access or Python required. This development preview is ad hoc signed and lacks Apple notarization. macOS may block it.
+
+| Key | What happens |
+|---|---|
+| **K** | Keyboard round. Use ← / → or A / D. No Touch ID access. |
+| **T** | Experimental Touch ID round. Keep off until READY, then swipe edge to edge in under half a second. Lift fully between moves. Never press the power button. |
+| **Q** | Quit and restore the terminal. |
+
+Stay out of the pink block's lane when it reaches your ship. The first block heads straight down the middle. Each dodge earns 100 points plus up to 100 streak points. Survive all 19 to win. The high score stays on your Mac.
+
+## Touch ID preview
+
+Requires a MacBook with a matching internal sensor and driver set on build 26B123, 26B131 or 26C60. Check with `sw_vers -buildVersion`. External keyboards and desktop Macs are unsupported for sensor play. The detector is experimental and can miss or misread gestures. Physical testing has been limited to one MacBook Pro.
+
+The game is Swift source. The optional contact helper ships as a compiled release asset only. Choosing T starts a bounded session using undocumented macOS interfaces. The helper sends direction and readiness events to the game. It does not request fingerprint images, templates or authentication. The game writes no sensor logs and uses no network during play.
+
+Keep Terminal active, stay unlocked and avoid other Touch ID use during a round. Quit before switching apps. On exit the helper requests detection and reporting off. Their previous state is unknown. An interrupted session may affect Touch ID. Restart the Mac if cleanup fails.
+
+## Build the keyboard game
+
+With Swift and Command Line Tools installed on an Apple silicon Mac, run
+
+```sh
+./build-dodge.sh
+.build/NeonDodge/dodge
+```
+
+To include the binary helper, set `CONTACT_HELPER` to the verified v0.2.0 release's contact executable at build time.
+
+```sh
+swiftc Terminal/Road.swift Tests/RoadTests.swift -o .build/road-test
+.build/road-test
+python3 Tests/terminal.py
+```
+
+The integration tests use a temporary fake helper. No sensor required.
+
+## Also available
+
+[Orbit](ORBIT.md) is the original 40-second timing game in a native macOS window. Its [v0.1.0 release](https://github.com/thamothara7/notrackpad/releases/tag/v0.1.0) remains available.
 
 Inspired by [NoSpeaker](https://github.com/os6/nospeaker) and its one-command Mac demo.
